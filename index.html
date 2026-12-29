@@ -225,6 +225,17 @@ async function save(t,name){
   try{await store(o=>o.put(plain(s)))}catch(e){return failed()}
   saved.push(s);addRow(s);say(`「${s.name}」を保存しました。下の一覧から流せます。`);
 }
+function shareRec(s){
+  const n=s.data.length*4,v=new DataView(new ArrayBuffer(44+n*2));
+  const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  text(0,"RIFF");v.setUint32(4,36+n*2,true);text(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,s.sr,true);v.setUint32(28,s.sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,"data");v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,s.data[i%s.data.length]))*32767,true);
+  const file=new File([v],(s.name.replace(/[\\/:*?"<>|]/g,"")||"loop")+".wav",{type:"audio/wav"});
+  const save=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();say("ファイルを保存しました。LINEで添付して送ってください。")};
+  if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")save()});
+  else save();
+}
 function addRow(s){
   s.vol=1;s.muted=false;s.on=false;
   const el=document.createElement("div");el.className="row";
@@ -233,6 +244,7 @@ function addRow(s){
   input.value=s.name;s.btn=play_;
   input.onchange=()=>{s.name=input.value.trim()||s.name;input.value=s.name;store(o=>o.put(plain(s))).then(()=>say(`名前を「${s.name}」にしました。`),failed)};
   play_.onclick=()=>toggleSaved(s);
+  const sh=document.createElement("button");sh.textContent="送る";sh.onclick=()=>shareRec(s);el.append(sh);
   del.onclick=async()=>{
     if(del.textContent==="削除"){del.textContent="本当に削除";setTimeout(()=>del.textContent="削除",3000);return}
     try{await store(o=>o.delete(s.id))}catch(e){return failed()}
